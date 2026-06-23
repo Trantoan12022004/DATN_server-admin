@@ -1,0 +1,10 @@
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  font-family: Inter, Roboto, Arial, sans-serif;
+}
+
+.MuiToolbar-root {
+  display: flex;
+  justify-content: space-between;
+}

@@ -1,0 +1,492 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Banner {
+  id        Int      @id @default(autoincrement())
+  imageUrl  String
+  targetUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Service {
+  id Int @id @default(autoincrement())
+
+  serviceName  String
+  currentPrice String
+  oldPrice     String?
+  discount     String?
+  imageUrl     String
+
+  tags     ServiceTag[]
+  category ServiceCategory
+
+  // Chi tiet: Thong tin goi kham
+  methods  ServiceMethod[] // Tai nha, Tai vien
+  gender   ServiceGender   @default(ALL)
+  ageRange String          @default("Tat ca")
+
+  // Chi tiet: Mo ta
+  description String
+
+  // Chi tiet: Hang muc xet nghiem / kham
+  items ServiceItem[]
+
+  appointments Appointment[]
+  doctorServices DoctorService[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DoctorService {
+  id Int @id @default(autoincrement())
+
+  doctorId Int
+  doctor   User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  serviceId Int
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([doctorId, serviceId])
+}
+
+model ServiceItem {
+  id    Int    @id @default(autoincrement())
+  name  String
+  order Int    @default(0)
+
+  serviceId Int
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+}
+
+enum ServiceTag {
+  MOST_BOOKED
+  FEATURED
+  TOP_SEARCHED
+  FREE_DISCOUNT
+}
+
+enum ServiceCategory {
+  CHILDREN
+  STD_MALE
+  INFECTIOUS_DISEASE
+  GENERAL_HEALTH
+  CANCER_SCREENING
+  PRE_MARRIAGE
+  HEPATITIS_B
+  OBSTETRICS
+  HEALTH_INSURANCE
+}
+
+enum ServiceGender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+  ALL
+}
+
+enum ServiceMethod {
+  AT_HOME
+  AT_HOSPITAL
+}
+
+enum UserRole {
+  ADMIN
+  USER
+  DOCTOR
+}
+
+enum OtpPurpose {
+  REGISTER
+  FORGOT_PASSWORD
+}
+
+enum MedicalRecordStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id Int @id @default(autoincrement())
+
+  fullName  String
+  phone     String        @unique
+  email     String?
+  hashPassword String
+  birthDate DateTime?
+  gender    ServiceGender @default(UNKNOWN)
+  avatarUrl String?
+  role      UserRole      @default(USER)
+  specialization String?   // For doctors
+
+  province      String?
+  district      String?
+  ward          String?
+  addressDetail String?
+  referralCode  String?
+
+  medicalRecords MedicalRecord[]
+  relationsFrom UserRelation[] @relation("UserRelationFrom")
+  relationsTo   UserRelation[] @relation("UserRelationTo")
+  appointments      Appointment[] @relation("AppointmentUser")
+  appointmentsBook  Appointment[] @relation("AppointmentUserBook")
+  appointmentsAssigned Appointment[] @relation("AppointmentDoctor")
+  notifications Notification[]
+  notificationDevices NotificationDevice[]
+  chatThreads  ChatThread[]
+  supportRequests SupportRequest[]
+  doctorServices DoctorService[]
+  medicalRecordsAsDr MedicalRecord[] @relation("MedicalRecordDoctor")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OtpSession {
+  id              Int        @id @default(autoincrement())
+  phone           String
+  codeHash        String
+  purpose         OtpPurpose
+  expiresAt       DateTime
+  verified        Boolean    @default(false)
+  verifyToken     String?    @unique
+  verifyExpiresAt DateTime?
+  attemptCount    Int        @default(0)
+  createdAt       DateTime   @default(now())
+
+  @@index([phone, purpose, createdAt])
+}
+
+enum NotificationType {
+  APPOINTMENT_STATUS
+  APPOINTMENT_PROGRESS
+  APPOINTMENT_SYNC
+  APPOINTMENT_REMINDER_24H
+  APPOINTMENT_REMINDER_2H
+}
+
+enum NotificationPlatform {
+  ANDROID
+  IOS
+  WEB
+  UNKNOWN
+}
+
+model Notification {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  title  String
+  body   String
+  type   NotificationType
+  data   Json?
+  isRead Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model NotificationDevice {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  token  String @unique
+  platform NotificationPlatform @default(UNKNOWN)
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+
+model UserRelation {
+  id Int @id @default(autoincrement())
+
+  fromUserId Int
+  toUserId   Int
+  type       UserRelationType
+
+  note       String?
+  createdAt  DateTime @default(now())
+
+  fromUser User @relation("UserRelationFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("UserRelationTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId, type])
+}
+
+model MedicalRecord {
+  id Int @id @default(autoincrement())
+
+  medicalRecordName String
+
+  sid       String   @unique
+  visitDate DateTime
+  note      String?
+  
+  symptoms    String[]
+  clinicalNote String?
+  conclusion   String?
+
+  appointmentId Int? @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  doctorId Int?
+  doctor   User? @relation("MedicalRecordDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
+  
+  status MedicalRecordStatus @default(DRAFT)
+  approvalNote String?
+
+  labResults     LabResult[]
+  imagingResults ImagingResult[]
+  supportRequests SupportRequest[]
+  treatmentPlan TreatmentPlan?
+  prescription Prescription?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model LabResult {
+  id Int @id @default(autoincrement())
+
+  testName    String
+  resultValue String?
+  normalRange String?
+  unit        String?
+
+  medicalRecordId Int
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ImagingResult {
+  id Int @id @default(autoincrement())
+
+  imageUrls      String[]
+  resultText     String?
+  conclusionText String?
+
+  medicalRecordId Int
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum UserRelationType {
+  GRANDFATHER_PATERNAL
+  GRANDFATHER_MATERNAL
+  GRANDMOTHER_PATERNAL
+  GRANDMOTHER_MATERNAL
+  FATHER
+  MOTHER
+  SPOUSE_HUSBAND
+  SPOUSE_WIFE
+  CHILD
+  OLDER_BROTHER
+  OLDER_SISTER
+  YOUNGER_SIBLING
+  GRANDCHILD
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum ClinicQueueStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum SupportRequestType {
+  PRODUCT_SERVICE
+  DISEASE
+  PROCEDURE
+  RESULT
+}
+
+enum SupportRequestStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+model Appointment {
+  id Int @id @default(autoincrement())
+
+  // Người được đặt lịch
+  userId Int?
+  user   User? @relation("AppointmentUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  // Người đặt lịch / người đặt hộ
+  userIdBook Int?
+  userBook   User? @relation("AppointmentUserBook", fields: [userIdBook], references: [id], onDelete: SetNull)
+  
+  // Bác sĩ được gán
+  doctorId Int?
+  doctor   User? @relation("AppointmentDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
+  
+  serviceId Int?
+  service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  medicalRecord MedicalRecord?
+
+  fullName  String
+  phone     String
+  address   String?
+  reason    String?
+
+  scheduledDate DateTime
+  timeSlot      String   // vi du: "09:00 - 09:30 CA SANG"
+
+  status        AppointmentStatus @default(PENDING)
+  queueStatus   ClinicQueueStatus?
+  cancelReason  String?
+
+  queuePosition Int?
+  appointmentOrder Int?
+
+  reminder24hSentAt DateTime?
+  reminder2hSentAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+  @@index([scheduledDate])
+  @@index([doctorId, scheduledDate])
+}
+
+model SupportRequest {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  medicalRecordId Int?
+  medicalRecord   MedicalRecord? @relation(fields: [medicalRecordId], references: [id], onDelete: SetNull)
+
+  type        SupportRequestType
+  status      SupportRequestStatus @default(PENDING)
+  description String
+  specialty   String?
+  attachments String[]
+
+  scheduledDate DateTime?
+  timeSlot      String?
+  note          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([type])
+}
+
+model ChatThread {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  title  String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id Int @id @default(autoincrement())
+
+  threadId Int
+  role     ChatRole
+  content  String
+
+  createdAt DateTime @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+}
+
+model TreatmentPlan {
+  id Int @id @default(autoincrement())
+
+  medicalRecordId Int @unique
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  title          String
+  treatmentGoal  String
+  instructions   String[]
+  followUpDate   DateTime?
+  doctorNote     String?
+  status         String @default("DRAFT")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Prescription {
+  id Int @id @default(autoincrement())
+
+  medicalRecordId Int @unique
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  prescribedBy   String
+  prescriptionDate DateTime @default(now())
+  medicines      Json[] // [{medicineName, usage, quantity, note}]
+  generalAdvice  String?
+  status         PrescriptionStatus @default(DRAFT)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
